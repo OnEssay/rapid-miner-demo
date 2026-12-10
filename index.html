@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>Rapid Miner · 체험판</title>
+<title>Rapid Miner · 지하 체험판</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #202e37; overflow: hidden; font-family: system-ui, "Malgun Gothic", sans-serif; }
+  html, body { margin: 0; height: 100%; background: #07060a; overflow: hidden; font-family: system-ui, "Malgun Gothic", sans-serif; }
   #wrap { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
   canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; touch-action: none; cursor: crosshair; }
-  #hud { position: absolute; left: 10px; top: 8px; color: #e8e2d0; font-size: 13px; text-shadow: 0 1px 0 #000; pointer-events: none; line-height: 1.5; }
+  #hud { position: absolute; left: 10px; top: 8px; color: #e8e2d0; font-size: 12px; background: rgba(20,16,22,.78); border: 1px solid #4a3a3a; border-radius: 3px; padding: 5px 9px; pointer-events: none; line-height: 1.55; }
   #hud b { color: #f2c96b; }
   #btns { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; }
-  #btns button, #touch button { font: inherit; font-size: 12px; color: #e8e2d0; background: rgba(20,28,34,.75); border: 1px solid #5b6e7a; border-radius: 4px; padding: 4px 8px; cursor: pointer; }
+  #btns button, #touch button { font: inherit; font-size: 12px; color: #e8e2d0; background: rgba(20,16,22,.78); border: 1px solid #5a4a4a; border-radius: 4px; padding: 4px 8px; cursor: pointer; }
   #btns button.on { border-color: #f2c96b; color: #f2c96b; }
-  #help { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); color: #c9d3d8; font-size: 12px; background: rgba(20,28,34,.7); padding: 4px 10px; border-radius: 4px; pointer-events: none; white-space: nowrap; transition: opacity .6s; }
+  #help { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); color: #d8cfc0; font-size: 12px; background: rgba(20,16,22,.78); padding: 4px 10px; border-radius: 4px; pointer-events: none; white-space: nowrap; transition: opacity .6s; }
   #touch { position: absolute; inset: auto 0 0 0; display: none; justify-content: space-between; padding: 10px; pointer-events: none; }
   #touch .grp { display: flex; gap: 8px; pointer-events: auto; }
   #touch button { width: 52px; height: 52px; font-size: 20px; border-radius: 10px; touch-action: none; }
@@ -22,147 +22,228 @@
 </head>
 <body>
 <div id="wrap">
-  <canvas id="c" width="320" height="180"></canvas>
+  <canvas id="c" width="768" height="432"></canvas>
   <div id="hud"></div>
   <div id="btns">
     <button id="bMale">남자 광부</button><button id="bFemale">여자 광부</button>
-    <button id="bTool">도구: 곡괭이</button>
+    <button id="bTool">도구 1/4</button><button id="bHat">모자 1/5</button>
   </div>
-  <div id="help">← → 이동 · ↑ / Space 점프 · 블록 클릭(꾹 누르면 연타) 또는 X로 캐기 · 1~4 도구 바꾸기</div>
+  <div id="help">← → 이동 · Shift 달리기 · Space 점프(길게=높이) · ↑ 위 보기 · ↓ 앉기(아래 보기) · 블록 클릭(꾹) 또는 X로 캐기 · 벽 쪽으로 밀면 붙기 · 1~4 도구 · H 모자</div>
   <div id="touch">
-    <div class="grp"><button data-k="left">◀</button><button data-k="right">▶</button></div>
+    <div class="grp"><button data-k="left">◀</button><button data-k="right">▶</button><button data-k="down">▼</button></div>
     <div class="grp"><button data-k="jump">▲</button><button data-k="mine">⛏</button></div>
   </div>
 </div>
 <script>
 "use strict";
-// ───── 설정 ─────
-const T = 16;                       // 타일 크기(px, 1배)
-const VW = 320, VH = 180;           // 화면(논리 해상도)
-const COLS = 64, ROWS = 40;         // 월드 크기(타일)
-const SURFACE = 8;                  // 땅 시작 줄
-const GRAV = 900, MOVE = 70, JUMP = 250, MAXFALL = 320;
-const REACH = 44;                   // 캘 수 있는 거리(px)
-const MAT = {                       // 재료: 체력, 타격 이펙트 줄, 이름
-  dirt:    { hp: 3, hitRow: 0, name: "흙" },
-  stone:   { hp: 5, hitRow: 2, name: "돌" },
-  crystal: { hp: 7, hitRow: 1, name: "크리스탈" },
-};
-// 게임(pickaxe_swing_motion.gd)과 같은 휘두르기 타이밍·곡괭이 위치/각도
+// ───── 설정(게임 값 그대로) ─────
+const T = 16, VW = 384, VH = 216, RES = 2;
+const COLS = 52, ROWS = 36;
+const WALK = 140, RUN = 220, ACC = 1400, FRIC = 3000, AIR = 550;
+const JUMP_V = 360 * 0.8906, JUMP_CUT = 140;
+const G = 980 * 1.4, G_UP = 0.7931, G_DOWN = 1.3, MAXFALL = 720;
+const REACH = 64;
+const TIERS = [   // 층 색(게임 레이어 modulate)·체력
+  { tint: [0.90, 0.78, 0.50], hp: 3, name: "돌", chip: "#b9a173" },
+  { tint: [0.52, 0.58, 0.68], hp: 5, name: "단단한 돌", chip: "#8994a6" },
+];
+const ORES = { root: { img: "ore_root", hp: 1, name: "뿌리" }, copper: { img: "ore_copper", hp: 2, name: "구리" }, crystal: { img: "ore_crystal", hp: 3, name: "크리스탈" } };
+const WALL_TINT = [0.333, 0.335, 0.465];
+// 오토타일: 8방향 이웃 마스크 → 시트 칸 번호(게임 tile.tres / bg_tile.tres에서 뽑음)
+const AUTOTILE = {"0":36,"1":24,"4":37,"5":25,"7":44,"16":0,"17":12,"20":1,"21":13,"23":28,"28":8,"29":16,"31":20,"64":39,"65":27,"68":38,"69":26,"71":41,"80":3,"81":15,"84":2,"85":14,"87":7,"92":5,"93":43,"95":32,"112":11,"113":19,"116":6,"117":40,"119":21,"124":10,"125":9,"127":17,"193":47,"197":42,"199":45,"209":31,"213":4,"215":46,"221":34,"223":29,"241":35,"245":23,"247":30,"253":18,"255":33};
+// 휘두르기(pickaxe_swing_motion.gd)
 const SW_LEN = 0.56, SW_IMPACT = 0.24;
 const SW_T = [0.0, 0.07, 0.16, 0.20, 0.24, 0.28, 0.34, 0.43, 0.52, 0.56];
 const SW_POS = [[6,-2],[5,-2],[5,-2],[5,-2],[10,5],[8,7],[8,7],[7,6],[7,5],[5,5]];
 const SW_ROT = [-0.10,-0.35,-0.60,-0.60,1.8326,2.0944,2.0944,1.96,1.75,1.6581];
 const SW_BODY = [[0,0],[-1,0],[-1,0],[-1,0],[1,2],[1,2],[1,2],[0,1],[0,0],[0,0]];
-const TOOLS = ["곡괭이", "황금 망치", "망치", "도끼"];
+const NTOOLS = 4, NHATS = 5;
+// 대기·걷기·점프·앉기·위보기(Godot character.tscn 애니메이션 키값 그대로, 모두 끊어지는 키)
+const POSE = {
+  idle: { loop: 0.6, speed: 0.8, t: [0, .1, .2, .3, .4, .5], body: [0, 1, 2, 3, 4, 5], head: [5, 5, 5, 5, 0, 0],
+          headPos: [[0,-3],[0,-3],[0,-2],[0,-2],[0,-2],[0,-3]], pick: [[5,5],[6,5],[7,5],[8,4],[7,5],[6,5]], rot: [1.658,1.571,1.484,1.396,1.309,1.484],
+          hatT: [0, .1, .2, .3], hatY: [0, 0, -1, 0] },
+  walk: { loop: 0.6, t: [0, .1, .2, .3, .4, .5], body: [6, 7, 8, 9, 10, 11], head: [0, 1, 2, 2, 1, 0], hatF: [0, 1, 2, 2, 1, 0],
+          headPos: [[0,-3],[0,-3],[0,-2],[0,-3],[0,-3],[0,-2]], pick: [[2,4],[5,5],[7,5],[8,2],[7,4],[5,5]], rot: [1.745,1.658,1.484,1.396,1.309,1.484] },
+  jump: { t: [0, .1, .2, .3, .4], body: [12, 13, 14, 15, 16], head: [0, 0, 0, 0, 5],
+          headPos: [[1,1],[2,-2],[1,-3],[0,-3],[0,-3]], pick: [[8,5],[9,4],[9,3],[8,2],[7,3]], rot: [1.571,1.571,1.571,1.571,0], p45: [0,1,0,0,1],
+          hatT: [0, .1, .3], hatY: [-1, 0, -1] },
+  sit:  { t: [0, .1, .2], body: [18, 19, 19], head: [0, 0, 0], headPos: [[0,0],[0,3],[0,3]], pick: [[6,5],[6,7],[6,7]], rot: [0,0,0], p45: [1,1,1],
+          hatT: [0, .1], hatY: [-1, 0], rotT: [0, .6, .7, .8, .9], headRot: [0, 0, .087, .174, .261] },
+  upside: { speed: 1.2, t: [0], body: [0], head: [5], headPos: [[0,-3]], pick: [[5,5]], rot: [1.658], rotT: [0, .1, .2, .3], headRot: [0, -.087, -.174, -.261] },
+};
+const at_ = (ts, t) => { let i = 0; while (i < ts.length - 1 && t >= ts[i + 1]) i++; return i; };
+// 캐기 모션(Godot act 애니 키값 그대로: 몸·다리·머리·모자 프레임과 위치)
+const ACT = {
+  body: [20,20,20,20,21,22,22,23,23,17],
+  legs: [0,0,0,0,1,2,2,3,3,3],
+  legsPos: [[0,8],[1,8],[1,8],[1,8],[-1,6],[-1,6],[-1,6],[0,7],[0,8],[0,8]],
+  head: [5,5,5,5,4,1,1,0,0,0],
+  headPos: [[-1,-3],[-2,-3],[-2,-3],[-2,-3],[2,1],[2,1],[2,1],[0,-1],[0,-2],[0,-2]],
+};
+const SWING_BACK = 4;   // 휘두르기 호 이펙트를 게임 값보다 뒤로 당긴 정도(px)
+const SLIDE = 40, KICK = 60;   // 벽 붙기(wall_grip.gd): 미끄러지는 속도, 벽 차는 힘
 
-// ───── 그림 불러오기 ─────
-const IMG = {};
-const names = ["male", "female", "dirt", "stone", "crystal", "crack", "cave_bg", "tools", "swing", "hit", "dust"];
-const META = {};
-function load(n) { return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = "assets/" + n + ".png"; IMG[n] = i; }); }
+// ───── 그림 ─────
+const IMG = {}, META = {};
+const load = (n, p) => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = p; IMG[n] = i; });
 Promise.all([
-  ...names.map(load),
-  fetch("assets/male.json").then(r => r.json()).then(j => META.male = j),
-  fetch("assets/female.json").then(r => r.json()).then(j => META.female = j),
+  ...["hit", "dust"].map(n => load(n, "assets/" + n + ".png")),
+  ...["body", "head", "hat", "legs", "pickaxe", "pickaxe45", "effect"].map(n => load(n, "parts/" + n + ".png")),
+  load("hitfx", "parts/hit.png"),
+  ...["earth_stone", "earth_wall", "min_clicker_backbackback", "ore_root", "ore_copper", "ore_crystal", "block_crack", "mining_target"].map(n => load(n, "g/" + n + ".png")),
 ]).then(start);
-
-// ───── 월드 ─────
-const world = new Array(COLS * ROWS).fill(null);   // {m:재료, dmg}
-const dug = new Uint8Array(COLS * ROWS);            // 캐낸 자리(뒷벽 표시)
-const at = (x, y) => (x < 0 || y < 0 || x >= COLS || y >= ROWS) ? { m: "stone", dmg: 0, edge: true } : world[y * COLS + x];
-let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-function gen() {
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    let h = SURFACE + Math.round(Math.sin(x * 0.35) * 0.8 + Math.sin(x * 0.11) * 1.2);
-    if (x >= 26 && x <= 37) h = SURFACE;                       // 시작 자리는 평평하게
-    if (y < h) continue;
-    let m = y < h + 5 ? "dirt" : "stone";
-    if (y > h + 3 && y < h + 6 && rnd() < 0.25) m = "stone";
-    world[y * COLS + x] = { m, dmg: 0 };
-  }
-  // 크리스탈 덩어리
-  for (let k = 0; k < 9; k++) {
-    const cx = 4 + Math.floor(rnd() * (COLS - 8)), cy = SURFACE + 4 + Math.floor(rnd() * 14);
-    for (let i = 0; i < 5; i++) { const x = cx + Math.floor(rnd() * 3) - 1, y = cy + Math.floor(rnd() * 3) - 1; const b = world[y * COLS + x]; if (b) b.m = "crystal"; }
-  }
-  // 맛보기 굴 하나
-  for (let y = SURFACE + 3; y < SURFACE + 5; y++) for (let x = 38; x < 44; x++) { world[y * COLS + x] = null; dug[y * COLS + x] = 1; }
+function tinted(img, [r, g, b]) {   // Godot modulate(곱하기)와 같게
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const x = c.getContext("2d");
+  x.drawImage(img, 0, 0); x.globalCompositeOperation = "multiply"; x.fillStyle = `rgb(${r * 255},${g * 255},${b * 255})`; x.fillRect(0, 0, c.width, c.height);
+  x.globalCompositeOperation = "destination-in"; x.drawImage(img, 0, 0); return c;
 }
 
-// 4방향 이웃으로 3x3 블록·세로줄·가로줄·외톨이 칸을 고른다(작가님 16px 타일 배치 그대로).
-function tileFor(x, y, m) {
-  const same = (dx, dy) => { const b = at(x + dx, y + dy); return b && (b.edge || b.m === m || (m !== "crystal" && b.m !== "crystal")); };
-  const u = same(0, -1), d = same(0, 1), l = same(-1, 0), r = same(1, 0);
-  const hx = l && r ? 2 : (!l && r ? 1 : (l && !r ? 3 : 0));
-  const vy = u && d ? 1 : (!u && d ? 0 : (u && !d ? 2 : 3));
-  return [hx, vy];
+// ───── 월드 ─────
+const world = new Array(COLS * ROWS).fill(null);   // {tier, hp, max, ore}
+const wall = new Uint8Array(COLS * ROWS);
+const seen = new Float32Array(COLS * ROWS);         // 한 번이라도 비친 칸
+const deep = new Uint8Array(COLS * ROWS);           // 가장 가까운 빈칸까지 거리
+const inb = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS;
+const EDGE = { edge: true, tier: 0 };
+const at = (x, y) => inb(x, y) ? world[y * COLS + x] : EDGE;
+const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function vnoise(x, y) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, s = t => t * t * (3 - 2 * t);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return (a + (b - a) * s(fx)) + ((c + (d - c) * s(fx)) - (a + (b - a) * s(fx))) * s(fy); }
+const START = { x: 22, y: 14 };   // 발밑 칸 위
+function gen() {
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const tier = y >= 22 + Math.round(vnoise(x * 0.3, 5) * 2) ? 1 : 0;
+    const near = Math.abs(x - START.x) < 9 && Math.abs(y - START.y) < 6;
+    const hp = near ? 2 : TIERS[tier].hp;
+    let ore = null; const r = hash(x + 99, y * 3);
+    if (r < (near ? 0.02 : 0.045)) ore = tier ? "crystal" : "root"; else if (r < (near ? 0.035 : 0.07)) ore = "copper";
+    world[y * COLS + x] = { tier, hp: hp + (ore ? ORES[ore].hp : 0), max: hp + (ore ? ORES[ore].hp : 0), ore };
+    wall[y * COLS + x] = vnoise(x * 0.19, y * 0.19) < 0.74 ? 1 : 0;
+  }
+  const carve = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (inb(x, y)) world[y * COLS + x] = null; };
+  const fill = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (inb(x, y)) { const tier = 0; world[y * COLS + x] = { tier, hp: 2, max: 2, ore: null }; } };
+  carve(6, 8, 43, 13);            // 처음 굴: 6칸 높이·38칸 너비(달리며 뛰어 볼 만큼)
+  carve(17, 6, 27, 7); carve(19, 5, 25, 5);   // 가운데 높은 천장
+  carve(4, 10, 5, 13); carve(44, 9, 46, 13);  // 양 끝 굴곡
+  fill(31, 12, 33, 13); fill(34, 11, 36, 13); // 오른쪽 계단(1칸·2칸)
+  fill(14, 13, 15, 13); fill(9, 11, 12, 11);  // 왼쪽: 1칸 턱 → 공중 발판
+  carve(37, 6, 45, 7); fill(41, 10, 43, 10);    // 오른쪽 높은 발판(계단에서 점프)
+  carve(26, 14, 27, 19); carve(20, 18, 30, 19);   // 아래로 내려가는 굴
+  calcDeep();
+}
+function calcDeep() {   // 빈칸에서의 거리(BFS, 3 이상은 3)
+  deep.fill(3); const q = [];
+  for (let i = 0; i < COLS * ROWS; i++) if (!world[i]) { deep[i] = 0; q.push(i); }
+  for (let h = 0; h < q.length; h++) { const i = q[h], x = i % COLS, y = (i / COLS) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) continue; const j = ny * COLS + nx; if (deep[j] > deep[i] + 1) { deep[j] = deep[i] + 1; q.push(j); } } }
+}
+const DEEP_A = [0, 0, 0.55, 1.0];
+function maskAt(x, y, test) {
+  const n = (dx, dy) => test(x + dx, y + dy);
+  const N = n(0, -1), E = n(1, 0), S = n(0, 1), W = n(-1, 0);
+  let m = (N ? 1 : 0) | (E ? 4 : 0) | (S ? 16 : 0) | (W ? 64 : 0);
+  if (N && E && n(1, -1)) m |= 2; if (S && E && n(1, 1)) m |= 8; if (S && W && n(-1, 1)) m |= 32; if (N && W && n(-1, -1)) m |= 128;
+  return m;
+}
+function stoneCell(x, y) {   // 안쪽은 자갈 4x4 이음 패턴(게임과 같음)
+  const m = maskAt(x, y, (a, b) => !!at(a, b));
+  if (m === 255) { const px = ((x % 4) + 4) % 4, py = ((y % 4) + 4) % 4; return py < 2 ? [px, 4 + py] : [4 + px, 2 + py]; }
+  const k = AUTOTILE[m] ?? 33; return [k % 12, (k / 12) | 0];
+}
+function wallCell(x, y) {
+  const m = maskAt(x, y, (a, b) => !inb(a, b) || wall[b * COLS + a]);
+  const k = m === 0 ? 22 : (AUTOTILE[m] ?? 33); return [k % 12, (k / 12) | 0];
 }
 
 // ───── 플레이어 ─────
-const P = { x: 31 * T, y: (SURFACE - 2) * T, vx: 0, vy: 0, w: 10, h: 26, face: 1, ground: false, anim: "IDLE", t: 0, who: "male", tool: 0, sw: -1, swTarget: null, hitDone: false };
-const keys = {}; let mouse = { x: 0, y: 0, down: false, inside: false };
-const count = { dirt: 0, stone: 0, crystal: 0 };
-const fx = [];            // 이펙트·조각
-let cam = { x: 0, y: 0 }, shake = 0;
-
-const solidAt = (px, py) => { const b = at(Math.floor(px / T), Math.floor(py / T)); return !!b; };
+const P = { x: START.x * T + 8, y: START.y * T, vx: 0, vy: 0, w: 14, h: 30, face: 1, ground: false, coyote: 0, buf: 0, anim: "idle", t: 0, who: "male", tool: 0, sw: -1, swTarget: null, hitDone: false };
+const keys = {}, prev = {}; const mouse = { x: 0, y: 0, down: false, inside: false };
+const count = {}; const fx = [], texts = [];
+const cam = { x: 0, y: 0, look: 0, lookT: 0 };
+const solidAt = (px, py) => !!at(Math.floor(px / T), Math.floor(py / T));
 function collide(dx, dy) {
   P.x += dx;
   if (dx) { const xs = dx > 0 ? P.x + P.w / 2 : P.x - P.w / 2; for (const yy of [P.y - P.h + 1, P.y - P.h / 2, P.y - 1]) if (solidAt(xs, yy)) { P.x = dx > 0 ? Math.floor(xs / T) * T - P.w / 2 - 0.01 : (Math.floor(xs / T) + 1) * T + P.w / 2 + 0.01; P.vx = 0; break; } }
-  P.y += dy; P.ground = false;
-  if (dy) { const ys = dy > 0 ? P.y : P.y - P.h; for (const xx of [P.x - P.w / 2 + 1, P.x + P.w / 2 - 1]) if (solidAt(xx, ys)) { if (dy > 0) { P.y = Math.floor(ys / T) * T - 0.01; P.ground = true; } else P.y = (Math.floor(ys / T) + 1) * T + P.h + 0.01; P.vy = 0; break; } }
+  P.y += dy;
+  if (dy) { const ys = dy > 0 ? P.y : P.y - P.h; for (const xx of [P.x - P.w / 2 + 1, P.x, P.x + P.w / 2 - 1]) if (solidAt(xx, ys)) { if (dy > 0) { P.y = Math.floor(ys / T) * T - 0.01; P.ground = true; } else P.y = (Math.floor(ys / T) + 1) * T + P.h + 0.01; P.vy = 0; break; } }
 }
-
 function lerpKeys(arr, t) {
   for (let i = 0; i < SW_T.length - 1; i++) if (t <= SW_T[i + 1]) { const k = (t - SW_T[i]) / (SW_T[i + 1] - SW_T[i]); const a = arr[i], b = arr[i + 1]; return Array.isArray(a) ? [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k] : a + (b - a) * k; }
   return arr[arr.length - 1];
 }
-
-function pickTarget() {
-  // 마우스가 화면 안이면 마우스 칸, 아니면 바라보는 쪽(↓/↑ 누르면 아래/위)
-  const cx = P.x, cy = P.y - P.h / 2;
-  if (mouse.down && mouse.inside) {
-    const wx = mouse.x + cam.x, wy = mouse.y + cam.y; const tx = Math.floor(wx / T), ty = Math.floor(wy / T);
-    P.face = wx < cx ? -1 : 1;
-    const b = at(tx, ty); if (b && !b.edge && Math.hypot(tx * T + 8 - cx, ty * T + 8 - cy) <= REACH) return [tx, ty];
-    return null;
+const bodyC = () => [P.x, P.y - P.h / 2];
+// 캘 수 있는 칸: 손이 닿고(REACH), 몸에서 그 칸까지 다른 블록에 가로막히지 않아야 함
+function visible(tx, ty) {
+  const [cx, cy] = bodyC();
+  const px = Math.max(tx * T + 2, Math.min(tx * T + T - 2, cx)), py = Math.max(ty * T + 2, Math.min(ty * T + T - 2, cy));   // 칸에서 몸과 가장 가까운 점
+  const n = Math.ceil(Math.hypot(px - cx, py - cy) / 2);
+  for (let i = 1; i < n; i++) { const x = Math.floor((cx + (px - cx) * i / n) / T), y = Math.floor((cy + (py - cy) * i / n) / T); if ((x !== tx || y !== ty) && at(x, y)) return false; }
+  return true;
+}
+const okTarget = (tx, ty) => { const b = at(tx, ty); if (!b || b.edge) return false; const [cx, cy] = bodyC(); return Math.hypot(tx * T + 8 - cx, ty * T + 8 - cy) <= REACH && visible(tx, ty); };
+function mouseCell() { return [Math.floor((mouse.x + cam.x) / T), Math.floor((mouse.y + cam.y) / T)]; }
+// 마우스 겨냥: 몸에서 마우스 쪽으로 직선을 그어 사거리 안에서 처음 부딪히는 블록(가로막는 벽 포함)
+function mouseTarget() {
+  const [cx, cy] = bodyC(), wx = mouse.x + cam.x, wy = mouse.y + cam.y, d = Math.hypot(wx - cx, wy - cy);
+  const len = Math.min(d, REACH), n = Math.max(1, Math.ceil(len));
+  for (let i = 0; i <= n; i++) {
+    const x = Math.floor((cx + (wx - cx) * (len / (d || 1)) * i / n) / T), y = Math.floor((cy + (wy - cy) * (len / (d || 1)) * i / n) / T), b = at(x, y);
+    if (b) { if (!b.edge) return [x, y]; break; }
   }
-  const fx_ = Math.floor((P.x + P.face * (P.w / 2 + 4)) / T);
-  // 아래/위: 몸 가운데 칸 먼저, 비었으면 앞발·뒷발 쪽 칸
-  const vert = yy => { for (const xx of [P.x, P.x + P.face * (P.w / 2 - 1), P.x - P.face * (P.w / 2 - 1)]) { const t = [Math.floor(xx / T), Math.floor(yy / T)]; const b = at(...t); if (b && !b.edge) return t; } return null; };
+  // 직선에 블록이 없으면(허공): 손이 닿고 가려지지 않은 블록 중 마우스 방향과 각도가 가장 가까운 칸
+  const ang = Math.atan2(wy - cy, wx - cx); let best = null, bestScore = Infinity;
+  for (let y = Math.floor((cy - REACH) / T); y <= Math.floor((cy + REACH) / T); y++) for (let x = Math.floor((cx - REACH) / T); x <= Math.floor((cx + REACH) / T); x++) {
+    if (!okTarget(x, y)) continue;
+    let da = Math.abs(Math.atan2(y * T + 8 - cy, x * T + 8 - cx) - ang); if (da > Math.PI) da = 2 * Math.PI - da;
+    const score = da + Math.hypot(x * T + 8 - cx, y * T + 8 - cy) / REACH * 0.15;   // 각도 우선, 같으면 가까운 칸
+    if (score < bestScore) { bestScore = score; best = [x, y]; }
+  }
+  return best;
+}
+function pickTarget() {
+  if (mouse.down && mouse.inside) { P.face = mouse.x + cam.x < P.x ? -1 : 1; return mouseTarget(); }
+  const vert = yy => { for (const xx of [P.x, P.x + P.face * (P.w / 2 - 1), P.x - P.face * (P.w / 2 - 1)]) { const t = [Math.floor(xx / T), Math.floor(yy / T)]; if (okTarget(...t)) return t; } return null; };
   if (keys.down) return vert(P.y + 2);
   if (keys.up) return vert(P.y - P.h - 2);
-  for (const yy of [P.y - 4, P.y - P.h + 4, P.y + 2]) { const t = [fx_, Math.floor(yy / T)]; const b = at(...t); if (b && !b.edge) return t; }   // 앞 → 앞 위 → 앞 발밑
+  const fx_ = Math.floor((P.x + P.face * (P.w / 2 + 4)) / T);
+  for (const yy of [P.y - 4, P.y - P.h + 4, P.y + 2]) { const t = [fx_, Math.floor(yy / T)]; if (okTarget(...t)) return t; }
   return vert(P.y + 2);
 }
-function startSwing() { if (P.sw >= 0) return; P.sw = 0; P.hitDone = false; P.swTarget = pickTarget(); }
+function startSwing() { P.sw = 0; P.hitDone = false; P.swTarget = pickTarget(); }
+const rand = (a, b) => a + Math.random() * (b - a);
 function impact() {
   const t = P.swTarget; if (!t) return; const b = at(t[0], t[1]); if (!b || b.edge) return;
-  const M = MAT[b.m]; b.dmg++; shake = 2;
-  const ex = t[0] * T + 8, ey = t[1] * T + 8;
-  fx.push({ kind: "hit", row: M.hitRow, x: ex, y: ey, t: 0 });
-  for (let i = 0; i < 3; i++) fx.push({ kind: "chip", m: b.m, x: ex, y: ey, vx: (rnd() - 0.5) * 90, vy: -60 - rnd() * 60, t: 0 });
-  if (b.dmg >= M.hp) {
-    world[t[1] * COLS + t[0]] = null; dug[t[1] * COLS + t[0]] = 1; count[b.m]++;
+  b.hp -= 1;
+  const ex = t[0] * T + 8, ey = t[1] * T + 8, col = TIERS[b.tier].chip;
+  fx.push({ kind: "hit", x: ex - 2 + rand(-4, 4), y: ey - 4 + rand(-4, 4), t: 0, row: P.tool, flip: P.face < 0 });
+  const n = 4 + ((Math.random() * 3) | 0);
+  for (let i = 0; i < n; i++) fx.push({ kind: "chip", c: col, x: ex + rand(-4, 4), y: ey + rand(-4, 4), vx: rand(-110, 110), vy: rand(-220, -60), g: 900, t: 0, life: rand(0.35, 0.6) });
+  if (b.hp <= 0) {
+    world[t[1] * COLS + t[0]] = null; calcDeep();
+    const name = b.ore ? ORES[b.ore].name : TIERS[b.tier].name; count[name] = (count[name] || 0) + 1;
     fx.push({ kind: "dust", x: ex, y: ey, t: 0 });
-    for (let i = 0; i < 7; i++) fx.push({ kind: "chip", m: b.m, x: ex + (rnd() - 0.5) * 10, y: ey + (rnd() - 0.5) * 10, vx: (rnd() - 0.5) * 140, vy: -80 - rnd() * 90, t: 0 });
-    shake = 3;
+    for (let i = 0; i < 8; i++) { const a = rand(0, Math.PI * 2), s = rand(40, 80); fx.push({ kind: "chip", c: col, x: ex, y: ey, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 30, g: 200, t: 0, life: rand(0.4, 0.7), big: true }); }
   }
 }
 
 // ───── 입력 ─────
-const KEYMAP = { ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowUp: "up", KeyW: "up", Space: "jump", ArrowDown: "down", KeyS: "down", KeyX: "mine", KeyJ: "mine" };
+const KEYMAP = { ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", Space: "jump", KeyZ: "jump", KeyK: "jump", KeyX: "mine", KeyJ: "mine", ShiftLeft: "run", ShiftRight: "run" };
 addEventListener("keydown", e => {
-  const k = KEYMAP[e.code]; if (k) { keys[k] = true; if (k === "up") keys.jump = true; e.preventDefault(); hideHelp(); }
+  const k = KEYMAP[e.code]; if (k) { keys[k] = true; e.preventDefault(); hideHelp(); if (/^Arrow|^Key[XJ]$/.test(e.code)) useKeys(true); }   // 방향키·X만 키보드 모드(WASD는 마우스와 같이 쓰니 포인터 유지)
   if (/^Digit[1-4]$/.test(e.code)) setTool(+e.code.slice(5) - 1);
+  if (e.code === "KeyH") setHat((P.hat + 1) % NHATS);
   if (e.code === "KeyG") setWho(P.who === "male" ? "female" : "male");
 });
-addEventListener("keyup", e => { const k = KEYMAP[e.code]; if (k) { keys[k] = false; if (k === "up") keys.jump = false; } });
+addEventListener("keyup", e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
+addEventListener("blur", () => { for (const k in keys) keys[k] = false; mouse.down = false; });
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 function toCanvas(e) { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) * VW / r.width; mouse.y = (e.clientY - r.top) * VH / r.height; }
-cv.addEventListener("pointerdown", e => { toCanvas(e); mouse.down = true; mouse.inside = true; cv.setPointerCapture(e.pointerId); hideHelp(); });
-cv.addEventListener("pointermove", e => { toCanvas(e); mouse.inside = true; });
+cv.addEventListener("pointerdown", e => { toCanvas(e); useKeys(false); mouse.down = true; mouse.inside = true; cv.setPointerCapture(e.pointerId); hideHelp(); });
+let keyMode = false;   // 방향키로 조작 중이면 마우스 포인터·마우스 겨냥 숨김, 마우스를 움직이면 다시
+function useKeys(on) { if (keyMode === on) return; keyMode = on; cv.style.cursor = on ? "none" : "crosshair"; }
+cv.addEventListener("pointermove", e => { const ox = mouse.x, oy = mouse.y; toCanvas(e); mouse.inside = true; if (Math.hypot(mouse.x - ox, mouse.y - oy) > 2) useKeys(false); });
 cv.addEventListener("pointerup", () => { mouse.down = false; });
 cv.addEventListener("pointerleave", () => { mouse.inside = false; });
 document.querySelectorAll("#touch button").forEach(b => {
@@ -171,102 +252,193 @@ document.querySelectorAll("#touch button").forEach(b => {
   for (const ev of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(ev, () => keys[k] = false);
 });
 function setWho(w) { P.who = w; document.getElementById("bMale").classList.toggle("on", w === "male"); document.getElementById("bFemale").classList.toggle("on", w === "female"); }
-function setTool(i) { P.tool = i; document.getElementById("bTool").textContent = "도구: " + TOOLS[i]; }
+function setTool(i) { P.tool = i; document.getElementById("bTool").textContent = "도구 " + (i + 1) + "/" + NTOOLS; }
 document.getElementById("bMale").onclick = () => setWho("male");
 document.getElementById("bFemale").onclick = () => setWho("female");
-document.getElementById("bTool").onclick = () => setTool((P.tool + 1) % 4);
-let helpHidden = false; function hideHelp() { if (helpHidden) return; helpHidden = true; setTimeout(() => document.getElementById("help").style.opacity = 0, 4000); }
+document.getElementById("bTool").onclick = () => setTool((P.tool + 1) % NTOOLS);
+function setHat(i) { P.hat = i; document.getElementById("bHat").textContent = "모자 " + (i + 1) + "/" + NHATS; }
+document.getElementById("bHat").onclick = () => setHat((P.hat + 1) % NHATS);
+let helpHidden = false; function hideHelp() { if (helpHidden) return; helpHidden = true; setTimeout(() => document.getElementById("help").style.opacity = 0, 5000); }
 
 // ───── 갱신 ─────
+const approach = (v, t, d) => v < t ? Math.min(t, v + d) : Math.max(t, v - d);
 function update(dt) {
-  const swinging = P.sw >= 0;
+  const swinging = P.sw >= 0, mining = keys.mine || mouse.down;
   let dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-  if (swinging && P.ground) dir = 0;                         // 땅에서 휘두를 땐 멈춤(게임과 같음)
-  P.vx = dir * MOVE; if (dir) P.face = dir;
-  if (keys.jump && P.ground && !swinging) { P.vy = -JUMP; P.ground = false; }
-  P.vy = Math.min(P.vy + GRAV * dt, MAXFALL);
+  if (dir) P.face = dir;                                   // 캐는 중에도 이동 방향 우선(게임과 같음)
+  else if (swinging && mouse.down && mouse.inside) P.face = mouse.x + cam.x < P.x ? -1 : 1;
+  const sitting = P.ground && keys.down && !keys.up;
+  const top = sitting ? 0 : dir * (keys.run && !swinging ? RUN : WALK); // 캐는 중엔 달리기 안 됨
+  P.vx = approach(P.vx, top, (sitting ? 1500 * 1.5 : P.ground ? (dir ? ACC : FRIC) : AIR) * dt);
+  // 점프: 길게 누르면 높이, 떼면 잘림
+  if (keys.jump && !prev.jump) P.buf = 0.1; else P.buf -= dt;
+  P.coyote = P.ground ? 0.08 : P.coyote - dt;
+  // 벽 붙기: 공중에서 내려가는 중에 벽 쪽으로 밀고 있으면 천천히 미끄러지고, 점프하면 벽을 차고 오름
+  const wallSide = dir && solidAt(P.x + dir * (P.w / 2 + 1), P.y - P.h / 2) ? dir : 0;
+  P.grip = !P.ground && P.vy >= 0 && wallSide !== 0;
+  let kick = 0;
+  if (P.grip) { P.vy = Math.min(P.vy, SLIDE); P.coyote = 0.08; kick = -wallSide * KICK; }
+  if (P.buf > 0 && P.coyote > 0) { P.vy = -JUMP_V; P.buf = 0; P.coyote = 0; if (kick) P.vx = kick; }
+  if (!keys.jump && P.vy < -JUMP_CUT) P.vy = -JUMP_CUT;
+  P.vy = Math.min(P.vy + G * (P.vy < 0 ? G_UP : G_DOWN) * dt, MAXFALL);
+  if (P.grip && P.vy > 0) P.vy = Math.min(P.vy, SLIDE);
+  P.ground = false;
   collide(P.vx * dt, 0); collide(0, P.vy * dt);
-  if (P.y > ROWS * T + 64) { P.x = 31 * T; P.y = (SURFACE - 2) * T; P.vy = 0; }
+  if (!P.ground) { const was = P.y; collide(0, 0.5); if (!P.ground) P.y = was; }
 
-  if ((keys.mine || mouse.down) && !swinging) startSwing();
-  if (P.sw >= 0) {
-    P.sw += dt;
-    if (!P.hitDone && P.sw >= SW_IMPACT) { P.hitDone = true; impact(); }
-    if (P.sw >= SW_LEN) P.sw = -1;
-  }
-  const want = !P.ground ? "JUMP" : (P.vx ? "MOVE" : "IDLE");
-  if (want !== P.anim) { P.anim = want; P.t = 0; } else P.t += dt * 1000;
+  if (mining && !swinging) startSwing();
+  P.swinging = P.sw >= 0;
+  if (P.sw >= 0) { P.sw += dt; if (!P.hitDone && P.sw >= SW_IMPACT) { P.hitDone = true; impact(); } if (P.sw >= SW_LEN) P.sw = -1; }
+  const want = !P.ground ? "jump" : Math.abs(P.vx) > 5 ? "walk" : (keys.down && !keys.up) ? "sit" : (keys.up && !keys.down) ? "upside" : "idle";
+  if (P.grip && P.ground === false) { P.slideFx = (P.slideFx || 0) + dt; if (P.slideFx > 0.12) { P.slideFx = 0; fx.push({ kind: "chip", c: "#8a7a5a", x: P.x + P.face * (P.w / 2), y: P.y - 10, vx: -P.face * rand(5, 20), vy: rand(-10, 10), g: 200, t: 0, life: 0.4 }); } }
+  if (P.swinging && P.ground && Math.abs(P.vx) > 5) P.legT = (P.legT || 0) + dt * Math.max(1, Math.abs(P.vx) / WALK); else if (!Math.abs(P.vx)) P.legT = 0;
+  const sp_ = Math.abs(P.vx), runMul = sp_ > WALK ? Math.min(sp_ / WALK, RUN / WALK) : 1;   // 걷기 애니 속도 = 실제 속도 비례(게임과 같음)
+  if (want !== P.anim) { P.anim = want; P.t = 0; } else P.t += dt * (want === "walk" ? runMul : (POSE[want].speed || 1));
 
-  for (const f of fx) { f.t += dt; if (f.kind === "chip") { f.vy += GRAV * 0.8 * dt; f.x += f.vx * dt; f.y += f.vy * dt; } }
-  for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; if ((f.kind === "hit" && f.t > 0.32) || (f.kind === "chip" && f.t > 0.7) || (f.kind === "dust" && f.t > 0.4)) fx.splice(i, 1); }
+  for (const f of fx) { f.t += dt; if (f.kind === "chip") { f.vy += f.g * dt; f.x += f.vx * dt; f.y += f.vy * dt; } }
+  for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; if ((f.kind === "hit" && f.t >= 0.24) || (f.kind === "chip" && f.t > f.life) || (f.kind === "dust" && f.t > 0.4)) fx.splice(i, 1); }
+  for (const s of texts) { s.t += dt; s.y -= dt * 18; } while (texts.length && texts[0].t > 1) texts.shift();
 
-  cam.x += ((P.x - VW / 2) - cam.x) * Math.min(1, dt * 8);
-  cam.y += ((P.y - P.h / 2 - VH / 2) - cam.y) * Math.min(1, dt * 8);
-  cam.x = Math.max(0, Math.min(COLS * T - VW, cam.x)); cam.y = Math.max(-T * 2, Math.min(ROWS * T - VH, cam.y));
-  shake = Math.max(0, shake - dt * 20);
+  // 위·아래 보기: 서 있는 채 ↑/↓를 잠깐 누르고 있으면 카메라가 그쪽으로
+  const lookDir = keys.mine || !!keys.up === !!keys.down ? 0 : keys.up ? -1 : 1;   // ↓+X로 아래를 캘 땐 카메라 안 움직임
+  if (lookDir !== P.lookDir) { P.lookDir = lookDir; P.lookT = 0; } else if (lookDir) P.lookT += dt;
+  const lookTo = lookDir && P.lookT >= (lookDir > 0 ? 0.6 : 0.25) ? lookDir * 64 : 0;   // 아래는 앉기 애니에서 고개 숙이기 시작(0.6초)에 맞춤
+  cam.look += (lookTo - cam.look) * (1 - Math.exp(-6 * dt));
+  const tx = P.x - VW / 2, ty = P.y - P.h / 2 - VH / 2 + cam.look;
+  cam.x += (tx - cam.x) * Math.min(1, dt * 8); cam.y += (ty - cam.y) * Math.min(1, dt * 8);
+  cam.x = Math.max(0, Math.min(COLS * T - VW, cam.x)); cam.y = Math.max(0, Math.min(ROWS * T - VH, cam.y));
+
+  // 밝혀진 칸(게임 안개: 지나간 곳은 반투명으로 남음)
+  const pcx = P.x / T, pcy = (P.y - P.h / 2) / T;
+  for (let y = Math.floor(pcy - 6); y <= pcy + 6; y++) for (let x = Math.floor(pcx - 6); x <= pcx + 6; x++) if (inb(x, y) && Math.hypot(x + 0.5 - pcx, y + 0.5 - pcy) < 6) seen[y * COLS + x] = 1;
+  for (const k in keys) prev[k] = keys[k];
 
   const hud = document.getElementById("hud");
-  hud.innerHTML = `<b>Rapid Miner</b> 체험판<br>흙 ${count.dirt} · 돌 ${count.stone} · 크리스탈 ${count.crystal}`;
+  const list = Object.entries(count).map(([k, v]) => `${k} ${v}`).join(" · ");
+  hud.innerHTML = `<b>Rapid Miner</b> 지하 체험판<br>${list || "블록을 캐 보세요"}`;
 }
 
 // ───── 그리기 ─────
-const SKY = ["#1b2731", "#202e37", "#26363f"];
+let TILE = [], WALL, fogC, fogX, fogImg;
 function frameOf(meta, tag, t) { const d = meta.tags[tag].dur; const tot = d.reduce((a, b) => a + b, 0); let m = t % tot, i = 0; while (m >= d[i]) { m -= d[i]; i++; } return i; }
 function draw() {
-  const sx = Math.round(cam.x + (rnd() - 0.5) * shake), sy = Math.round(cam.y + (rnd() - 0.5) * shake);
-  // 하늘(땅 위)·동굴 바탕
-  const g = ctx.createLinearGradient(0, -sy, 0, SURFACE * T - sy); g.addColorStop(0, SKY[0]); g.addColorStop(1, SKY[2]);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
-  const x0 = Math.floor(sx / T), y0 = Math.floor(sy / T);
-  for (let y = y0; y <= y0 + VH / T + 1; y++) for (let x = x0; x <= x0 + VW / T + 1; x++) {
-    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) continue;
-    const i = y * COLS + x, b = world[i], px = x * T - sx, py = y * T - sy;
-    if (!b && dug[i]) { ctx.globalAlpha = 0.45; ctx.drawImage(IMG.cave_bg, 7 * T, 2 * T, T, T, px, py, T, T); ctx.globalAlpha = 1; }
-    if (!b) continue;
-    const [tx, ty] = tileFor(x, y, b.m);
-    ctx.drawImage(IMG[b.m], tx * T, ty * T, T, T, px, py, T, T);
-    if (b.dmg) { const st = Math.min(3, Math.floor(b.dmg / MAT[b.m].hp * 4)); ctx.drawImage(IMG.crack, st * T, 0, T, T, px, py, T, T); }
+  ctx.setTransform(RES, 0, 0, RES, 0, 0);   // 게임처럼 화면은 2배 해상도(카메라 zoom 2) — 돌린 곡괭이가 반 픽셀 단위로 그려짐
+  const sx = Math.round(cam.x), sy = Math.round(cam.y);
+  ctx.fillStyle = "#07060a"; ctx.fillRect(0, 0, VW, VH);
+  // 먼 배경(시차 0.3)
+  const bg = IMG.min_clicker_backbackback, bx = -((sx * 0.3) % bg.width), by = -((sy * 0.3) % bg.height);
+  ctx.globalAlpha = 0.55;
+  for (let yy = by - bg.height; yy < VH; yy += bg.height) for (let xx = bx - bg.width; xx < VW; xx += bg.width) ctx.drawImage(bg, Math.round(xx), Math.round(yy));
+  ctx.globalAlpha = 1;
+  const x0 = Math.floor(sx / T) - 1, y0 = Math.floor(sy / T) - 1, x1 = x0 + VW / T + 3, y1 = y0 + VH / T + 3;
+  // 뒷벽(16x32, 위아래로 8px 넘침)
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!inb(x, y) || !wall[y * COLS + x]) continue;
+    const [c, r] = wallCell(x, y); ctx.drawImage(WALL, c * 16, r * 32, 16, 32, x * T - sx, y * T - sy - 8, 16, 32);
   }
-  // 겨냥한 칸
-  const tgt = P.sw >= 0 ? P.swTarget : (mouse.inside ? (() => { const tx = Math.floor((mouse.x + cam.x) / T), ty = Math.floor((mouse.y + cam.y) / T); const b = at(tx, ty); return b && !b.edge && Math.hypot(tx * T + 8 - P.x, ty * T + 8 - (P.y - P.h / 2)) <= REACH ? [tx, ty] : null; })() : null);
-  if (tgt) { ctx.strokeStyle = "rgba(242,201,107,.85)"; ctx.lineWidth = 1; ctx.strokeRect(tgt[0] * T - sx + 0.5, tgt[1] * T - sy + 0.5, T - 1, T - 1); }
-
+  // 돌·광석·금
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const b = at(x, y); if (!b) continue;
+    const px = x * T - sx, py = y * T - sy;
+    const [c, r] = stoneCell(x, y); ctx.drawImage(TILE[b.tier], c * T, r * T, T, T, px, py, T, T);
+    if (b.ore) ctx.drawImage(IMG[ORES[b.ore].img], ((hash(x, y) * 4) | 0) * T, 0, T, T, px, py, T, T);
+    if (!b.edge && b.hp < b.max) { const st = Math.min(3, Math.floor((1 - b.hp / b.max) * 4)); ctx.drawImage(IMG.block_crack, st * T, 0, T, T, px, py, T, T); }
+  }
   // 광부
-  const meta = META[P.who], sp = IMG[P.who];
   const swinging = P.sw >= 0, st = swinging ? Math.min(P.sw, SW_LEN) : 0;
-  const tag = swinging && P.ground ? "IDLE" : P.anim;
-  const fi = swinging && P.ground ? 0 : frameOf(meta, tag, P.t);
-  const off = swinging ? lerpKeys(SW_BODY, st) : [0, 0];
-  const footX = Math.round(P.x - sx), footY = Math.round(P.y - sy);
-  ctx.save(); ctx.translate(footX, footY); ctx.scale(P.face, 1);
-  drawTool(swinging ? st : SW_LEN);       // 쉬고 있을 땐 휘두르기 끝 자세(앞으로 든 채, 게임 걷기와 같음)
-  ctx.drawImage(sp, fi * meta.cw, meta.tags[tag].row * meta.ch, meta.cw, meta.ch, Math.round(-meta.cw / 2 + off[0]), -meta.ch + off[1], meta.cw, meta.ch);
+  // 기준점 = 게임 캐릭터 원점(발에서 16px 위)
+  ctx.save(); ctx.translate(Math.round(P.x - sx), Math.round(P.y - sy) - 16); ctx.scale(P.face, 1);
+  if (swinging) { drawTool(st); drawAct(st); } else drawPose();
   ctx.restore();
-
   // 이펙트
   for (const f of fx) {
     const px = Math.round(f.x - sx), py = Math.round(f.y - sy);
-    if (f.kind === "hit") { const fr = Math.min(3, Math.floor(f.t / 0.08)); ctx.drawImage(IMG.hit, fr * 42, f.row * 41, 42, 41, px - 21, py - 20, 42, 41); }
-    else if (f.kind === "dust") { const fr = f.t < 0.2 ? 0 : 1; const w = IMG.dust.width / 2; ctx.globalAlpha = 1 - f.t / 0.4; ctx.drawImage(IMG.dust, fr * w, 0, w, IMG.dust.height, px - w / 2, py - IMG.dust.height / 2, w, IMG.dust.height); ctx.globalAlpha = 1; }
-    else if (f.kind === "chip") { ctx.fillStyle = f.m === "crystal" ? "#7fd0e8" : f.m === "stone" ? "#8fa3a6" : "#6b3b3b"; ctx.fillRect(px, py, 2, 2); }
+    if (f.kind === "hit") { const fr = Math.min(3, Math.floor(f.t / 0.06)); ctx.save(); ctx.translate(px, py); if (f.flip) ctx.scale(-1, 1); ctx.drawImage(IMG.hitfx, fr * 42, f.row * 41, 42, 41, -21 + 2, -20 + 3, 42, 41); ctx.restore(); }
+    else if (f.kind === "dust") { const fr = f.t < 0.2 ? 0 : 1, w = IMG.dust.width / 2; ctx.globalAlpha = 1 - f.t / 0.4; ctx.drawImage(IMG.dust, fr * w, 0, w, IMG.dust.height, px - w / 2, py - IMG.dust.height / 2, w, IMG.dust.height); ctx.globalAlpha = 1; }
+    else { ctx.globalAlpha = Math.min(1, (f.life - f.t) * 5); ctx.fillStyle = f.c; ctx.fillRect(px, py, f.big ? 2 : 1, f.big ? 2 : 1); ctx.globalAlpha = 1; }
   }
+  // 어둠: 안개(밝힌 곳 0.45, 광부 주변 4칸 0.15, 제자리 0.025) + 깊은 바위 그늘
+  const pcx = P.x / T, pcy = (P.y - P.h / 2) / T;
+  const d = fogImg.data;
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const i = y * COLS + x, dist = Math.hypot(x + 0.5 - pcx, y + 0.5 - pcy);
+    let a = seen[i] ? 0.45 : 0.97;
+    const lamp = dist < 1 ? 0.025 : dist < 4 ? 0.025 + (dist - 1) / 3 * 0.125 : 0.15 + (dist - 4) / 3 * 0.3;
+    a = Math.min(a, lamp);
+    a = 1 - (1 - a) * (1 - DEEP_A[deep[i]]);
+    d[i * 4 + 3] = Math.round(Math.min(1, a) * 255);
+  }
+  fogX.putImageData(fogImg, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(fogC, -sx, -sy, COLS * T, ROWS * T); ctx.imageSmoothingEnabled = false;
+  // 머리 등(따뜻한 빛 살짝)
+  const lx = P.x - sx, ly = P.y - P.h - sy + 6, lg = ctx.createRadialGradient(lx, ly, 4, lx, ly, 96);
+  lg.addColorStop(0, "rgba(255,214,150,0.16)"); lg.addColorStop(1, "rgba(255,214,150,0)");
+  ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = lg; ctx.fillRect(0, 0, VW, VH); ctx.globalCompositeOperation = "source-over";
+  // 어둠 속 광석 실루엣(게임처럼 희미하게 보임)
+  ctx.globalAlpha = 0.28;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const b = at(x, y); if (b && b.ore && deep[y * COLS + x] >= 2) ctx.drawImage(IMG[ORES[b.ore].img], ((hash(x, y) * 4) | 0) * T, 0, T, T, x * T - sx, y * T - sy, T, T); }
+  ctx.globalAlpha = 1;
+  // 겨냥 칸(게임: 20x20 괄호 + 노란 테두리, 금 가면 주황)
+  const tgt = P.sw >= 0 ? P.swTarget : (mouse.inside && !keyMode && !("ontouchstart" in window) ? mouseTarget() : pickTarget());
+  if (tgt && at(...tgt)) {
+    const b = at(...tgt), px = tgt[0] * T - sx, py = tgt[1] * T - sy;
+    ctx.strokeStyle = b.hp < b.max ? "rgba(255,153,51,0.7)" : "rgba(255,255,77,0.7)"; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
+    ctx.drawImage(IMG.mining_target, px - 2, py - 2);
+  }
+  // 떠오르는 글자
+  ctx.font = "bold 8px system-ui, 'Malgun Gothic', sans-serif"; ctx.textAlign = "center";
+  for (const s of texts) { ctx.globalAlpha = Math.min(1, (1 - s.t) * 3); ctx.fillStyle = "#000"; ctx.fillText(s.s, Math.round(s.x - sx), Math.round(s.y - sy) + 1); ctx.fillStyle = s.c; ctx.fillText(s.s, Math.round(s.x - sx), Math.round(s.y - sy)); }
+  ctx.globalAlpha = 1;
 }
-// 곡괭이: 손 위치·각도는 게임 값 그대로, 잔상은 내리치는 순간에만
-function drawTool(st) {
-  const [hx, hy] = lerpKeys(SW_POS, st), rot = lerpKeys(SW_ROT, st);
-  if (P.sw >= 0 && st >= 0.16 && st <= 0.34) {
-    const a = 1 - Math.abs(st - 0.24) / 0.12;
-    ctx.globalAlpha = Math.max(0.25, a); ctx.drawImage(IMG.swing, P.tool * 37, 0, 37, 50, 0, -36, 37, 50); ctx.globalAlpha = 1;
-  }
-  ctx.save(); ctx.translate(hx, hy - 14); ctx.rotate(rot);
-  ctx.drawImage(IMG.tools, P.tool * 32, 0, 32, 32, -16, -26, 32, 32);
+const keyIdx = t => { let i = 0; while (i < SW_T.length - 1 && t >= SW_T[i + 1]) i++; return i; };   // 끊어지는(discrete) 키
+function drawTool(st) {   // 휘두르기: position 은 끊어지는 키, rotation 은 이어지는 키(pickaxe_swing_motion.gd), 이펙트는 0.22~0.28초만
+  drawPick(SW_POS[keyIdx(st)], SW_ROT[keyIdx(st)], 0);   // 위치·각도 모두 키마다 끊어서
+  if (P.sw >= 0 && st >= 0.22 && st < 0.28) ctx.drawImage(IMG.effect, P.tool * 37, 0, 37, 50, 19 - 18 - SWING_BACK, -25, 37, 50);   // 게임 위치에서 SWING_BACK px 뒤로(사용자 요청)
+}
+function drawPick(pos, rot, p45) {
+  ctx.save(); ctx.translate(pos[0], pos[1]); ctx.rotate(rot);
+  if (p45) ctx.drawImage(IMG.pickaxe45, P.tool * 32, 0, 32, 32, -8, -24, 32, 32); else ctx.drawImage(IMG.pickaxe, P.tool * 32, 0, 32, 32, -16, -23, 32, 32);
   ctx.restore();
+}
+function drawHead(frame, pos, rot, hatF, hatY) {   // 머리(offset 0,-5)와 그 자식 모자(position 0,-1 · offset 0,-13)
+  const g = P.who === "female" ? 1 : 0;
+  ctx.save(); ctx.translate(pos[0], pos[1]); if (rot) ctx.rotate(rot);
+  ctx.drawImage(IMG.head, frame * 48, g * 32, 48, 32, -24, -5 - 16, 48, 32);
+  ctx.drawImage(IMG.hat, hatF * 32, P.hat * 32, 32, 32, -16, -1 + hatY - 13 - 16, 32, 32);
+  ctx.restore();
+}
+function drawPose() {
+  const p = POSE[P.anim], g = P.who === "female" ? 1 : 0;
+  const t = p.loop ? P.t % p.loop : P.t, k = at_(p.t, t);
+  drawPick(p.pick[k], p.rot[k], p.p45 && p.p45[k]);
+  ctx.drawImage(IMG.body, p.body[k] * 48, g * 48, 48, 48, -24, -24, 48, 48);
+  const hatY = p.hatT ? p.hatY[at_(p.hatT, t)] : 0, rot = p.rotT ? p.headRot[at_(p.rotT, t)] : 0;
+  drawHead(p.head[k], p.headPos[k], rot, p.hatF ? p.hatF[k] : 0, hatY);
+}
+function drawAct(st) {    // 몸(48x48)·다리(48x32)·머리(48x32)·모자(32x32) 합성
+  const k = keyIdx(st), g = P.who === "female" ? 1 : 0;
+  const sp = SW_BODY[k], lp = ACT.legsPos[k], hp = ACT.headPos[k];
+  const moving = P.ground && Math.abs(P.vx) > 5;
+  if (moving) { const f = Math.floor((P.legT || 0) / 0.1) % 4; ctx.drawImage(IMG.legs, f * 48, (1 + g * 2) * 32, 48, 32, sp[0] - 24, sp[1] + 8 - 16, 48, 32); }
+  ctx.drawImage(IMG.body, ACT.body[k] * 48, g * 48, 48, 48, sp[0] - 24, sp[1] - 24, 48, 48);
+  if (!moving) {   // pickaxe_hip_lean.gdshader: 0.07~0.24초 동안 다리 시트 위쪽 18줄(골반·벨트)만 1px 뒤로, 발은 고정
+    const hip = st >= 0.07 && st < SW_IMPACT ? -1 : 0, lx = sp[0] + lp[0] - 24, ly = sp[1] + lp[1] - 16, sx_ = ACT.legs[k] * 48, sy_ = g * 2 * 32;
+    ctx.drawImage(IMG.legs, sx_, sy_, 48, 18, lx + hip, ly, 48, 18);
+    ctx.drawImage(IMG.legs, sx_, sy_ + 18, 48, 14, lx, ly + 18, 48, 14);
+  }
+  const hatUp = st >= 0.24 && st < 0.28 ? -1 : 0, hatF = st >= 0.24 && st < 0.34 ? 1 : 0;
+  drawHead(ACT.head[k], hp, 0, hatF, hatUp);
 }
 
 // ───── 시작 ─────
 function start() {
-  ctx.imageSmoothingEnabled = false; gen(); setWho("male"); setTool(0);
-  const fit = () => { const s = Math.max(1, Math.floor(Math.min(innerWidth / VW, innerHeight / VH))); const ss = Math.min(innerWidth / VW, innerHeight / VH) >= 1 ? s : Math.min(innerWidth / VW, innerHeight / VH); cv.style.width = VW * ss + "px"; cv.style.height = VH * ss + "px"; };
+  ctx.imageSmoothingEnabled = false;
+  TILE = TIERS.map(t => tinted(IMG.earth_stone, t.tint)); WALL = tinted(IMG.earth_wall, WALL_TINT);
+  fogC = document.createElement("canvas"); fogC.width = COLS; fogC.height = ROWS; fogX = fogC.getContext("2d"); fogImg = fogX.createImageData(COLS, ROWS);
+  for (let i = 0; i < COLS * ROWS; i++) { fogImg.data[i * 4] = 4; fogImg.data[i * 4 + 1] = 3; fogImg.data[i * 4 + 2] = 8; }
+  gen(); setWho("male"); setTool(0); setHat(1);
+  cam.x = P.x - VW / 2; cam.y = P.y - P.h / 2 - VH / 2;
+  const fit = () => { const k = Math.min(innerWidth / VW, innerHeight / VH); const s = k >= 1 ? Math.floor(k) : k; cv.style.width = VW * s + "px"; cv.style.height = VH * s + "px"; };
   addEventListener("resize", fit); fit();
   let last = performance.now();
   const loop = now => { const dt = Math.min(0.033, (now - last) / 1000); last = now; update(dt); draw(); requestAnimationFrame(loop); };
