@@ -13,7 +13,7 @@
   #btns { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; }
   #btns button, #touch button { font: inherit; font-size: 12px; color: #e8e2d0; background: rgba(20,16,22,.78); border: 1px solid #5a4a4a; border-radius: 4px; padding: 4px 8px; cursor: pointer; }
   #btns button.on { border-color: #f2c96b; color: #f2c96b; }
-  #help { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); color: #d8cfc0; font-size: 12px; background: rgba(20,16,22,.78); padding: 4px 10px; border-radius: 4px; pointer-events: none; white-space: nowrap; transition: opacity .6s; }
+  #help { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); color: #d8cfc0; font-size: 12px; background: rgba(20,16,22,.78); padding: 4px 10px; border-radius: 4px; pointer-events: none; white-space: normal; text-align: center; max-width: 94%; transition: opacity .6s; }
   #touch { position: absolute; inset: auto 0 0 0; display: none; justify-content: space-between; padding: 10px; pointer-events: none; }
   #touch .grp { display: flex; gap: 8px; pointer-events: auto; }
   #touch button { width: 52px; height: 52px; font-size: 20px; border-radius: 10px; touch-action: none; }
@@ -28,7 +28,7 @@
     <button id="bMale">남자 광부</button><button id="bFemale">여자 광부</button>
     <button id="bTool">도구 1/4</button><button id="bHat">모자 1/5</button>
   </div>
-  <div id="help">← → 이동 · Shift 달리기 · Space 점프(길게=높이) · ↑ 위 보기 · ↓ 앉기(아래 보기) · 블록 클릭(꾹) 또는 X로 캐기 · 벽 쪽으로 밀면 붙기 · 1~4 도구 · H 모자</div>
+  <div id="help">AD/←→ 이동 · Shift 달리기 · Space 점프(길게=높이) · W/↑ 위 보기 · S/↓ 앉기 · 클릭(꾹)/X 캐기 · 벽 쪽으로 밀면 붙기 · 1~4 도구 · H 모자</div>
   <div id="touch">
     <div class="grp"><button data-k="left">◀</button><button data-k="right">▶</button><button data-k="down">▼</button></div>
     <div class="grp"><button data-k="jump">▲</button><button data-k="mine">⛏</button></div>
